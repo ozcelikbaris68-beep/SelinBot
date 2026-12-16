@@ -1,124 +1,74 @@
-
 import os
-import time
 import random
 import requests
-from pathlib import Path
+import fal_client
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-API = "https://aihorde.net/api/v2"
-KEY = os.environ["HORDE_API_KEY"].strip()
+print("SelinBot V2.0 baslatildi.")
 
-headers = {
-    "apikey": KEY,
-    "Client-Agent": "SelinBot:1.2",
-    "Content-Type": "application/json"
-}
+if not os.getenv("FAL_KEY"):
+    raise RuntimeError("FAL_KEY bulunamadi.")
 
 scenes = [
-    "gym mirror selfie",
-    "morning running",
-    "pilates studio",
-    "yoga session",
-    "fitness workout"
+    "doing squats at a modern gym",
+    "running on a treadmill",
+    "doing dumbbell exercises",
+    "stretching on a yoga mat",
+    "doing lunges at a fitness studio"
 ]
 
 outfits = [
-    "black sportswear",
-    "pink sportswear",
-    "grey sportswear",
-    "blue sportswear"
+    "black leggings and white sports top",
+    "grey sports outfit",
+    "navy blue fitness outfit",
+    "pink sports top and black leggings"
 ]
 
-prompt = (
-    "Photorealistic fictional virtual influencer, "
-    "23 year old adult woman, "
-    "long brunette hair, brown eyes, "
-    "natural makeup, realistic skin, "
-    f"{random.choice(scenes)}, "
-    f"{random.choice(outfits)}, "
-    "natural lighting, high quality photography"
-    " ### blurry, bad anatomy, deformed face"
+prompt = f"""
+Photorealistic fictional virtual influencer,
+23 year old adult woman,
+long dark brown hair, brown eyes,
+natural face, athletic physique,
+{random.choice(scenes)},
+wearing {random.choice(outfits)},
+realistic anatomy, natural lighting,
+professional fitness photography,
+high detail, vertical Instagram photo.
+"""
+
+print("Fotograf uretiliyor...")
+
+result = fal_client.subscribe(
+    "fal-ai/flux/schnell",
+    arguments={
+        "prompt": prompt,
+        "image_size": {
+            "width": 768,
+            "height": 1024
+        },
+        "num_inference_steps": 4,
+        "num_images": 1,
+        "enable_safety_checker": True,
+        "output_format": "jpeg"
+    }
 )
 
-payload = {
-    "prompt": prompt,
-    "params": {
-        "width": 512,
-        "height": 512,
-        "steps": 15,
-        "sampler_name": "k_euler",
-        "cfg_scale": 7,
-        "n": 1
-    },
-    "nsfw": False,
-    "r2": True
-}
+url = result["images"][0]["url"]
 
-def check(response):
-    if not response.ok:
-        print("API Error:", response.text.replace(
-            KEY, "[GIZLI]"
-        )[:1500])
-        response.raise_for_status()
+response = requests.get(url, timeout=60)
+response.raise_for_status()
 
-    return response.json()
-
-print("SelinBot V1.2 baslatildi.")
-
-data = check(requests.post(
-    f"{API}/generate/async",
-    json=payload,
-    headers=headers,
-    timeout=60
-))
-
-job_id = data["id"]
-
-print("Fotograf siraya alindi.")
-
-for attempt in range(120):
-    time.sleep(15)
-
-    status = check(requests.get(
-        f"{API}/generate/check/{job_id}",
-        timeout=30
-    ))
-
-    if status.get("faulted"):
-        raise RuntimeError("Uretim basarisiz.")
-
-    if status.get("done"):
-        break
-
-    print(
-        "Bekleniyor...",
-        "Sira:", status.get("queue_position"),
-        "Sure:", status.get("wait_time")
-    )
-
-else:
-    raise TimeoutError("Bekleme suresi doldu.")
-
-data = check(requests.get(
-    f"{API}/generate/status/{job_id}",
-    timeout=60
-))
-
-image_url = data["generations"][0]["img"]
-
-image = requests.get(image_url, timeout=60)
-image.raise_for_status()
-
-folder = Path("content")
-folder.mkdir(exist_ok=True)
+os.makedirs("content", exist_ok=True)
 
 date = datetime.now(
     ZoneInfo("Europe/Istanbul")
 ).strftime("%Y-%m-%d")
 
-path = folder / f"{date}_sport.webp"
-path.write_bytes(image.content)
+path = f"content/{date}_sport.jpg"
 
-print("BASARILI:", path)
+with open(path, "wb") as f:
+    f.write(response.content)
+
+print("Fotograf hazir:", path)
+print("SelinBot basariyla tamamlandi.")
