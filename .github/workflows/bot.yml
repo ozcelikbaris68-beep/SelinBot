@@ -1,5 +1,5 @@
 
-name: SelinBot V4.3
+name: SelinBot V5
 
 on:
   schedule:
@@ -15,40 +15,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  generate:
+  generate-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+
+    env:
+      TZ: Europe/Istanbul
+      BOT_SCHEDULE: ${{ github.event.schedule }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install libraries
         run: pip install requests pillow
 
-      - name: Generate photo
+      - name: Generate Selin photo
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
-          BOT_SCHEDULE: ${{ github.event.schedule }}
         run: python generate.py
 
-      - name: Save content
+      - name: Save photo to GitHub
         run: |
           git config user.name "SelinBot"
           git config user.email "bot@selinbot.local"
           git add content/
-          git diff --cached --quiet || git commit -m "New Selin photo"
+          git diff --cached --quiet || git commit -m "SelinBot V5 new photo"
           git push
 
-      - name: Show photos
-        run: ls -lt content/
+      - name: Publish to Instagram
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: python publish.py
 
-      - name: Upload photos
-        uses: actions/upload-artifact@v4
-        with:
-          name: Selin-Photos
-          path: content/
-          retention-days: 3
+      - name: Save publishing status
+        if: always()
+        run: |
+          git add content/
+          git diff --cached --quiet || git commit -m "Instagram publishing status"
+          git push
