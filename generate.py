@@ -9,9 +9,9 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 from io import BytesIO
 
-VERSION = "4.2 FINAL"
+VERSION = "4.3"
 
-print(f"SelinBot {VERSION} baslatildi.")
+print(f"SelinBot V{VERSION} baslatildi.")
 
 KEY = os.getenv("POLLINATIONS_API_KEY")
 API = "https://gen.pollinations.ai"
@@ -41,20 +41,28 @@ os.makedirs("content", exist_ok=True)
 path = Path(f"content/{date}_{category}.jpg")
 
 # Bakiye koruma sistemi
-if path.exists():
+if path.exists() and event != "workflow_dispatch":
     print("Bugunun fotografi zaten mevcut.")
-    print("Yeni istek gonderilmedi.")
+    print("Bakiye korunuyor.")
     raise SystemExit(0)
 
+# Manuel testlerde eski fotografi koru
+if event == "workflow_dispatch":
+    timestamp = now.strftime("%H%M%S")
+    path = Path(
+        f"content/{date}_{category}_test_{timestamp}.jpg"
+    )
+    print("Manuel test modu aktif.")
+
 sport_scenes = [
-    "resting on a gym bench",
+    "resting on a gym bench after exercise",
     "standing beside a treadmill",
     "walking outdoors in sportswear",
-    "stretching on a yoga mat",
+    "stretching naturally on a yoga mat",
     "relaxing after a workout",
-    "standing in a fitness studio",
+    "standing beside a gym window",
     "walking along the seaside",
-    "sitting beside a gym window"
+    "sitting in a fitness studio"
 ]
 
 life_scenes = [
@@ -112,7 +120,8 @@ camera_angles = [
     "slightly angled portrait",
     "casual waist-up composition",
     "natural three-quarter portrait",
-    "relaxed seated portrait"
+    "relaxed seated portrait",
+    "casual smartphone portrait"
 ]
 
 lighting = [
@@ -135,11 +144,11 @@ camera = random.choice(camera_angles)
 light = random.choice(lighting)
 
 prompt = f"""
-Create a high-quality photorealistic image
+Create a photorealistic lifestyle photograph
 of the fictional adult virtual influencer
 shown in the reference image.
 
-Preserve the same recognizable facial identity,
+Preserve her recognizable facial identity,
 eye shape, nose, lips, freckles, brown eyes
 and natural facial proportions.
 
@@ -155,7 +164,7 @@ Relaxed body language and believable posture.
 Natural skin texture and realistic pores.
 Detailed individual hair strands.
 Anatomically accurate hands and fingers.
-Realistic fabric texture and clothing folds.
+Realistic clothing folds and fabric texture.
 Natural human proportions.
 Believable everyday surroundings.
 Balanced exposure and natural colors.
@@ -189,6 +198,7 @@ print("Kategori:", category)
 print("Sahne:", scene)
 print("Kombin:", outfit)
 print("Sac:", hair)
+print("Kamera:", camera)
 print("Model:", MODEL)
 print("Tek uretim istegi gonderiliyor...")
 
@@ -281,5 +291,7 @@ path.with_suffix(".txt").write_text(
     encoding="utf-8"
 )
 
-print("Fotograf hazir:", path)
-print("SelinBot basariyla tamamlandi.")
+print("==============================")
+print("FOTOGRAF BASARIYLA URETILDI")
+print("DOSYA:", path)
+print("==============================")
