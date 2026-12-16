@@ -1,3 +1,4 @@
+
 import os
 import random
 import base64
@@ -8,7 +9,9 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 from io import BytesIO
 
-print("SelinBot V4.1 baslatildi.")
+VERSION = "4.2 FINAL"
+
+print(f"SelinBot {VERSION} baslatildi.")
 
 KEY = os.getenv("POLLINATIONS_API_KEY")
 API = "https://gen.pollinations.ai"
@@ -20,59 +23,103 @@ if not KEY:
 if not Path("selin.jpg").is_file():
     raise RuntimeError("selin.jpg bulunamadi.")
 
-headers = {
-    "Authorization": f"Bearer {KEY}"
-}
-
 now = datetime.now(ZoneInfo("Europe/Istanbul"))
 date = now.strftime("%Y-%m-%d")
 
-category = "sport" if now.hour < 15 else "lifestyle"
+event = os.getenv("GITHUB_EVENT_NAME", "")
+schedule = os.getenv("BOT_SCHEDULE", "")
+
+if event == "schedule" and schedule == "0 5 * * *":
+    category = "sport"
+elif event == "schedule" and schedule == "0 15 * * *":
+    category = "lifestyle"
+else:
+    category = "sport" if now.hour < 15 else "lifestyle"
+
+os.makedirs("content", exist_ok=True)
+
+path = Path(f"content/{date}_{category}.jpg")
+
+# Bakiye koruma sistemi
+if path.exists():
+    print("Bugunun fotografi zaten mevcut.")
+    print("Yeni istek gonderilmedi.")
+    raise SystemExit(0)
 
 sport_scenes = [
-    "resting on a gym bench after exercise",
+    "resting on a gym bench",
     "standing beside a treadmill",
     "walking outdoors in sportswear",
-    "stretching naturally at the gym",
-    "sitting on a yoga mat"
+    "stretching on a yoga mat",
+    "relaxing after a workout",
+    "standing in a fitness studio",
+    "walking along the seaside",
+    "sitting beside a gym window"
 ]
 
 life_scenes = [
     "sitting outside a neighborhood cafe",
-    "walking along a residential street",
+    "walking along an Istanbul street",
+    "relaxing on a sofa at home",
     "sitting on a park bench",
     "standing beside an apartment window",
-    "relaxing on a sofa at home",
-    "walking along the seaside"
+    "walking along the Bosphorus",
+    "sitting on a balcony",
+    "walking through a shopping center",
+    "sitting in a cozy coffee shop",
+    "standing in a quiet garden"
 ]
 
 sport_outfits = [
     "black leggings and oversized white t-shirt",
     "grey comfortable fitness outfit",
     "navy blue sportswear",
-    "pink sports top and black leggings"
+    "pink sports top and black leggings",
+    "black tracksuit",
+    "white sports top and grey leggings"
 ]
 
 life_outfits = [
     "white t-shirt and blue jeans",
     "black casual dress",
     "beige sweater and jeans",
-    "loose shirt and casual trousers",
-    "oversized sweatshirt and jeans"
+    "oversized sweatshirt and jeans",
+    "denim jacket and black trousers",
+    "cream cardigan and casual trousers",
+    "black t-shirt and blue jeans",
+    "light blue casual shirt",
+    "brown sweater and black jeans"
+]
+
+hair_styles = [
+    "natural loose brunette hair",
+    "casual ponytail",
+    "slightly wavy loose hair",
+    "relaxed low ponytail",
+    "natural straight hair"
 ]
 
 expressions = [
-    "relaxed neutral expression",
     "gentle natural smile",
+    "relaxed neutral expression",
     "looking casually to the side",
-    "relaxed cheerful expression"
+    "subtle cheerful expression",
+    "natural thoughtful expression"
+]
+
+camera_angles = [
+    "eye-level portrait",
+    "slightly angled portrait",
+    "casual waist-up composition",
+    "natural three-quarter portrait",
+    "relaxed seated portrait"
 ]
 
 lighting = [
     "soft overcast daylight",
     "ordinary ambient daylight",
-    "soft afternoon sunlight",
-    "natural indirect light"
+    "natural indirect light",
+    "soft afternoon sunlight"
 ]
 
 if category == "sport":
@@ -82,58 +129,68 @@ else:
     scene = random.choice(life_scenes)
     outfit = random.choice(life_outfits)
 
+hair = random.choice(hair_styles)
 expression = random.choice(expressions)
+camera = random.choice(camera_angles)
 light = random.choice(lighting)
 
 prompt = f"""
-Create a photorealistic lifestyle image of the
-fictional adult virtual influencer in the reference.
+Create a high-quality photorealistic image
+of the fictional adult virtual influencer
+shown in the reference image.
 
-Preserve her recognizable facial features,
-brown eyes, brunette hair and freckles.
+Preserve the same recognizable facial identity,
+eye shape, nose, lips, freckles, brown eyes
+and natural facial proportions.
 
 Scene: {scene}.
 Clothing: {outfit}.
+Hair: {hair}.
 Expression: {expression}.
+Camera: {camera}.
 Lighting: {light}.
 
-Natural relaxed posture.
-Realistic human proportions.
-Anatomically correct hands and fingers.
-Natural skin texture and visible pores.
-Individual hair strands.
-Realistic clothing folds and fabric texture.
-Ordinary everyday surroundings.
-Balanced natural colors.
-Casual smartphone photography composition.
+Natural everyday lifestyle photography.
+Relaxed body language and believable posture.
+Natural skin texture and realistic pores.
+Detailed individual hair strands.
+Anatomically accurate hands and fingers.
+Realistic fabric texture and clothing folds.
+Natural human proportions.
+Believable everyday surroundings.
+Balanced exposure and natural colors.
+Moderate depth of field.
+Casual smartphone camera composition.
 
-Avoid plastic skin, distorted fingers,
-extra limbs, unnatural poses, excessive
-skin smoothing, artificial studio lighting,
-excessive background blur, glossy rendering,
-beauty filters and exaggerated facial features.
+Avoid distorted anatomy, extra fingers,
+extra limbs, plastic skin, glossy rendering,
+excessive retouching, unnatural poses,
+artificial studio lighting and excessive blur.
 
 Vertical 3:4 composition.
 """
-
-os.makedirs("content", exist_ok=True)
-
-path = Path(f"content/{date}_{category}.jpg")
 
 buffer = BytesIO()
 
 with Image.open("selin.jpg") as reference:
     reference.convert("RGB").save(
         buffer,
-        format="JPEG"
+        format="JPEG",
+        quality=95
     )
 
 buffer.seek(0)
 
+headers = {
+    "Authorization": f"Bearer {KEY}"
+}
+
 print("Kategori:", category)
 print("Sahne:", scene)
 print("Kombin:", outfit)
+print("Sac:", hair)
 print("Model:", MODEL)
+print("Tek uretim istegi gonderiliyor...")
 
 response = requests.post(
     f"{API}/v1/images/edits",
@@ -151,13 +208,16 @@ response = requests.post(
         "size": "768x1024",
         "n": "1",
         "response_format": "b64_json",
-        "seed": str(random.randint(1, 999999999))
+        "seed": str(
+            random.randint(1, 999999999)
+        )
     },
     timeout=240
 )
 
 if response.status_code != 200:
     print("API Error:", response.text[:1500])
+    print("Otomatik tekrar yapilmayacak.")
     response.raise_for_status()
 
 result = response.json()["data"][0]
@@ -174,23 +234,46 @@ elif result.get("url"):
     raw = download.content
 
 else:
-    raise RuntimeError("Fotograf bulunamadi.")
+    raise RuntimeError("Fotograf verisi bulunamadi.")
 
 image = Image.open(BytesIO(raw)).convert("RGB")
-image.save(path, quality=95)
 
-captions = [
-    "Kendime ayirdigim guzel bir gun.",
-    "Kucuk anlar, guzel hatiralar.",
-    "Bugunden bir kare.",
-    "Hayatin sade halleri."
+temp_path = path.with_suffix(".tmp")
+
+image.save(
+    temp_path,
+    format="JPEG",
+    quality=95
+)
+
+temp_path.replace(path)
+
+sport_captions = [
+    "Bugün de kendime zaman ayırdım. 💪",
+    "Küçük adımlar, büyük hedefler.",
+    "Güne hareketle başlamak.",
+    "Bugünün enerjisi.",
+    "Kendimin daha iyi bir versiyonu."
 ]
 
-caption = random.choice(captions)
+life_captions = [
+    "Hayatın küçük güzellikleri. 🤍",
+    "Bugünden bir kare.",
+    "Biraz huzur, biraz kahve.",
+    "Kendime ayırdığım zaman.",
+    "Güzel anılar biriktiriyorum."
+]
+
+if category == "sport":
+    caption = random.choice(sport_captions)
+    hashtags = "#fitness #sport #virtualinfluencer"
+else:
+    caption = random.choice(life_captions)
+    hashtags = "#lifestyle #istanbul #virtualinfluencer"
 
 caption += (
-    "\n\nSanal influencer | AI-generated"
-    "\n#virtualinfluencer #lifestyle"
+    "\n\nSanal influencer | AI-generated\n"
+    + hashtags
 )
 
 path.with_suffix(".txt").write_text(
@@ -199,4 +282,4 @@ path.with_suffix(".txt").write_text(
 )
 
 print("Fotograf hazir:", path)
-print("SelinBot V4.1 tamamlandi.")
+print("SelinBot basariyla tamamlandi.")
