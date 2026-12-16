@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 from io import BytesIO
 
-VERSION = "4.4"
+VERSION = "4.5"
 
 print(f"SelinBot V{VERSION} baslatildi.")
 
@@ -46,26 +46,15 @@ if path.exists() and event != "workflow_dispatch":
     print("Bakiye korunuyor.")
     raise SystemExit(0)
 
-# Gunde en fazla bir manuel test
+# Sinirsiz manuel test
 if event == "workflow_dispatch":
-    existing_tests = list(
-        Path("content").glob(
-            f"{date}_*_test_*.jpg"
-        )
-    )
-
-    if existing_tests:
-        print("Bugun zaten manuel test yapildi.")
-        print("Mevcut test:", existing_tests[-1])
-        raise SystemExit(0)
-
-    timestamp = now.strftime("%H%M%S")
+    timestamp = now.strftime("%H%M%S_%f")
 
     path = Path(
         f"content/{date}_{category}_test_{timestamp}.jpg"
     )
 
-    print("Manuel test modu aktif.")
+    print("Sinirsiz manuel test modu aktif.")
 
 sport_scenes = [
     "walking on a treadmill at an ordinary gym",
@@ -232,7 +221,7 @@ headers = {
 }
 
 print("==============================")
-print("SELINBOT V4.4")
+print("SELINBOT V4.5")
 print("Kategori:", category)
 print("Sahne:", scene)
 print("Kombin:", outfit)
