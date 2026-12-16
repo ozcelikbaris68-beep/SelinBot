@@ -1,0 +1,267 @@
+
+name: SelinBot V6 Reels
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: selinbot
+  cancel-in-progress: false
+
+jobs:
+  reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install libraries
+        run: |
+          pip install requests
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Generate 15 second Reel
+        env:
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import time
+          import requests
+          import subprocess
+          from pathlib import Path
+          from urllib.parse import quote
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          KEY = os.environ["POLLINATIONS_API_KEY"]
+          REPO = os.environ["GITHUB_REPOSITORY"]
+          MODEL = "alibaba/wan-2.2-fast"
+          API = "https://gen.pollinations.ai"
+
+          HEADERS = {
+              "Authorization": f"Bearer {KEY}"
+          }
+
+          now = datetime.now(
+              ZoneInfo("Europe/Istanbul")
+          )
+
+          folder = Path("reels")
+          folder.mkdir(exist_ok=True)
+
+          filename = now.strftime("%Y-%m-%d_%H%M%S")
+          output = folder / f"{filename}.mp4"
+
+          sha = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"],
+              text=True
+          ).strip()
+
+          photos = sorted(
+              Path("content").glob("*_sports*.jpg"),
+              reverse=True
+          )
+
+          reference = (
+              photos[0].as_posix()
+              if photos else "selin.jpg"
+          )
+
+          image_url = (
+              f"https://raw.githubusercontent.com/"
+              f"{REPO}/{sha}/{reference}"
+          )
+
+          scenes = [
+              "Natural relaxed body movement, "
+              "gentle breathing and looking around.",
+
+              "Natural fitness movement, "
+              "gentle stretching and relaxed posture.",
+
+              "Natural head movement, "
+              "subtle smile and relaxed body motion."
+          ]
+
+          def generate_scene(action, index):
+
+              prompt = f"""
+          Animate the fictional adult virtual influencer
+          in the reference photograph.
+
+          Preserve facial identity, hairstyle, clothing,
+          body proportions and environment.
+
+          Movement: {action}
+
+          Realistic human motion.
+          Natural smartphone video.
+          Consistent facial identity.
+          Stable camera.
+          Natural lighting.
+          Sharp detailed background.
+          No face distortion.
+          No unnatural movement.
+          Vertical fitness lifestyle video.
+          """
+
+              print(f"Sahne {index}/3 uretiliyor...")
+
+              response = requests.get(
+                  f"{API}/video/{quote(prompt, safe='')}",
+                  headers={
+                      **HEADERS,
+                      "Prefer": "respond-async"
+                  },
+                  params={
+                      "model": MODEL,
+                      "duration": 5,
+                      "aspectRatio": "9:16",
+                      "image[0]": image_url
+                  },
+                  timeout=600
+              )
+
+              if response.status_code == 202:
+
+                  job_id = response.json()["id"]
+
+                  for attempt in range(90):
+
+                      time.sleep(10)
+
+                      job = requests.get(
+                          f"{API}/v1/jobs/{job_id}",
+                          headers=HEADERS,
+                          timeout=60
+                      )
+
+                      job.raise_for_status()
+
+                      status = job.json().get("status")
+
+                      print("Video durumu:", status)
+
+                      if status == "succeeded":
+
+                          response = requests.get(
+                              f"{API}/v1/jobs/{job_id}/result",
+                              headers=HEADERS,
+                              timeout=120
+                          )
+
+                          break
+
+                      if status == "failed":
+                          raise RuntimeError(
+                              "Video uretimi basarisiz."
+                          )
+
+                  else:
+                      raise RuntimeError(
+                          "Video zaman asimi."
+                      )
+
+              if not response.ok:
+
+                  print("API hatasi:", response.status_code)
+                  print(response.text.replace(KEY, "***"))
+
+                  raise SystemExit(1)
+
+              raw = folder / f"{filename}_raw_{index}.mp4"
+              clip = folder / f"{filename}_clip_{index}.mp4"
+
+              raw.write_bytes(response.content)
+
+              subprocess.run([
+                  "ffmpeg",
+                  "-y",
+                  "-i", str(raw),
+                  "-vf",
+                  "scale=720:1280:"
+                  "force_original_aspect_ratio=increase,"
+                  "crop=720:1280,setsar=1,"
+                  "fps=30,tpad=stop_mode=clone:stop_duration=5",
+                  "-t", "5",
+                  "-c:v", "libx264",
+                  "-preset", "fast",
+                  "-crf", "20",
+                  "-pix_fmt", "yuv420p",
+                  "-an",
+                  "-movflags", "+faststart",
+                  str(clip)
+              ], check=True)
+
+              raw.unlink(missing_ok=True)
+
+              print(f"Sahne {index} hazir.")
+
+              return clip
+
+          print("SELINBOT V6")
+          print("Hedef: 15 saniye")
+          print("Referans:", reference)
+          print("Model:", MODEL)
+
+          clips = []
+
+          for index, action in enumerate(scenes, start=1):
+              clips.append(
+                  generate_scene(action, index)
+              )
+
+          concat_file = folder / f"{filename}_concat.txt"
+
+          concat_file.write_text(
+              "\n".join(
+                  f"file '{clip.resolve()}'"
+                  for clip in clips
+              ),
+              encoding="utf-8"
+          )
+
+          subprocess.run([
+              "ffmpeg",
+              "-y",
+              "-f", "concat",
+              "-safe", "0",
+              "-i", str(concat_file),
+              "-c", "copy",
+              "-movflags", "+faststart",
+              str(output)
+          ], check=True)
+
+          for clip in clips:
+              clip.unlink(missing_ok=True)
+
+          concat_file.unlink(missing_ok=True)
+
+          print("SELINBOT V6 VIDEO BASARILI!")
+          print("Video:", output)
+          PY
+
+      - name: Save video
+        run: |
+          git config user.name "SelinBot"
+          git config user.email "bot@selinbot.local"
+          git add reels/
+          git diff --cached --quiet || git commit -m "SelinBot V6 new Reel"
+          git push
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selin-Reels
+          path: reels/
+          retention-days: 3
