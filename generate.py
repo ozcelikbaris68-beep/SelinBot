@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 from io import BytesIO
 
-print("SelinBot V3.0 baslatildi.")
+print("SelinBot V3.1 baslatildi.")
 
 API = "https://gen.pollinations.ai"
 KEY = os.getenv("POLLINATIONS_API_KEY")
@@ -19,12 +19,13 @@ headers = {
     "Authorization": f"Bearer {KEY}"
 }
 
-# Sadece ucretsiz modelleri sorgula
 response = requests.get(
     f"{API}/image/models",
+    headers=headers,
     params={"free": "true"},
     timeout=30
 )
+
 response.raise_for_status()
 
 catalog = response.json()
@@ -32,39 +33,32 @@ catalog = response.json()
 if isinstance(catalog, dict):
     catalog = catalog.get("data", [])
 
+print("Ucretsiz model listesi:", catalog)
+
 models = []
 
 for item in catalog:
     if not isinstance(item, dict):
         continue
 
-    pricing = item.get("pricing", {})
+    modalities = item.get("output_modalities", [])
 
-    if not pricing:
+    if "image" not in modalities:
         continue
 
-    try:
-        free = all(
-            float(value) == 0
-            for key, value in pricing.items()
-            if key != "currency"
-        )
-    except (ValueError, TypeError):
-        free = False
+    model_id = item.get("id") or item.get("name")
 
-    if free:
-        name = item.get("name") or item.get("id")
-        if name:
-            models.append(name)
+    if model_id:
+        models.append(model_id)
 
 if not models:
     raise RuntimeError(
-        "Dogrulanabilir ucretsiz model bulunamadi."
+        "API ucretsiz fotograf modeli dondurmedi."
     )
 
 model = models[0]
 
-print("Ucretsiz model:", model)
+print("Secilen model:", model)
 
 scenes = [
     "performing bodyweight squats",
@@ -88,7 +82,7 @@ long dark brown hair, brown eyes,
 athletic physique, natural facial features,
 {random.choice(scenes)},
 wearing {random.choice(outfits)},
-modern luxury gym, realistic anatomy,
+modern gym, realistic anatomy,
 natural lighting, professional photography,
 vertical Instagram fitness photograph.
 """
@@ -104,11 +98,11 @@ response = requests.get(
         "height": 1024,
         "seed": random.randint(1, 999999999)
     },
-    timeout=180
+    timeout=240
 )
 
 if response.status_code != 200:
-    print("API Error:", response.text[:1000])
+    print("API Error:", response.text[:1500])
     response.raise_for_status()
 
 image = Image.open(BytesIO(response.content))
