@@ -1,9 +1,8 @@
-
-name: SelinBot V1
+name: SelinBot V2
 
 on:
   schedule:
-    - cron: '0 5 * * *'
+    - cron: "0 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -12,30 +11,27 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Kutuphaneleri kur
-        run: pip install requests
+      - name: Install libraries
+        run: pip install requests fal-client
 
-      - name: Icerik planla
-        run: python main.py
-
-      - name: Fotograf uret
+      - name: Generate photo
         env:
-          HORDE_API_KEY: ${{ secrets.HORDE_API_KEY }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
         run: python generate.py
 
-      - name: Icerikleri kaydet
+      - name: Save content
         run: |
           git config user.name "SelinBot"
-          git config user.email "bot@users.noreply.github.com"
+          git config user.email "bot@selinbot.local"
           git add content/
-          git diff --cached --quiet || git commit -m "Yeni fotograf"
+          git diff --cached --quiet || git commit -m "New AI photo"
           git push
