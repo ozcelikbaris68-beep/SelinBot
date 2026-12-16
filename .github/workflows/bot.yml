@@ -1,24 +1,14 @@
-name: SelinBot V6.5
+name: SelinBot V7 Photo Only
 
 on:
   schedule:
     - cron: "0 5 * * *"
     - cron: "0 15 * * *"
-    - cron: "0 17 * * 0"
 
   workflow_dispatch:
     inputs:
-      content_type:
-        description: "Icerik turu"
-        required: true
-        default: "photo"
-        type: choice
-        options:
-          - photo
-          - reels
-
       category:
-        description: "Kategori"
+        description: "Fotograf kategorisi"
         required: true
         default: "sports"
         type: choice
@@ -36,12 +26,12 @@ concurrency:
 jobs:
   selinbot:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 30
 
     env:
       TZ: Europe/Istanbul
       PYTHONUNBUFFERED: "1"
-      CONTENT_TYPE: ${{ inputs.content_type }}
+      CONTENT_TYPE: "photo"
       CATEGORY: ${{ inputs.category }}
       BOT_SCHEDULE: ${{ github.event.schedule }}
 
@@ -56,28 +46,12 @@ jobs:
 
       - name: Install libraries
         run: |
-          pip install requests pillow
-
-      - name: Install Face Lock and FFmpeg
-        if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          pip install opencv-python-headless numpy
-
-          mkdir -p models
-
-          curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o models/yunet.onnx
-
-          curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx -o models/sface.onnx
-
-      - name: Upgrade V6.5
-        run: python upgrade.py
+          pip install requests pillow opencv-python-headless numpy
 
       - name: Validate Python
         run: python -m py_compile selinbot.py
 
-      - name: Run SelinBot V6.5
+      - name: Run SelinBot
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
