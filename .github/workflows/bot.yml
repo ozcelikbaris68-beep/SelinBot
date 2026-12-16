@@ -1,9 +1,12 @@
-name: SelinBot V6.4
+
+name: SelinBot V6.5
+
 on:
   schedule:
     - cron: "0 5 * * *"
     - cron: "0 15 * * *"
     - cron: "0 17 * * 0"
+
   workflow_dispatch:
     inputs:
       content_type:
@@ -12,33 +15,43 @@ on:
         default: photo
         type: choice
         options: [photo, reels]
+
       category:
         description: Kategori
         required: true
         default: sports
         type: choice
         options: [sports, lifestyle]
+
 permissions:
   contents: write
+
 concurrency:
   group: selinbot
   cancel-in-progress: false
+
 jobs:
   selinbot:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
+
     env:
       TZ: Europe/Istanbul
-      PYTHONUNBUFFERED: '1'
+      PYTHONUNBUFFERED: "1"
       CONTENT_TYPE: ${{ inputs.content_type }}
       CATEGORY: ${{ inputs.category }}
       BOT_SCHEDULE: ${{ github.event.schedule }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - run: pip install requests pillow
+          python-version: "3.11"
+
+      - name: Install libraries
+        run: pip install requests pillow
+
       - name: Install Face Lock and FFmpeg
         if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
         run: |
@@ -48,9 +61,26 @@ jobs:
           mkdir -p models
           curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o models/yunet.onnx
           curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx -o models/sface.onnx
-      - name: Run SelinBot V6.4
+
+      - name: Restore unfinished Reels
+        if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
+        uses: actions/cache/restore@v4
+        with:
+          path: .reel-work
+          key: selin-v65-${{ inputs.category || 'sports' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            selin-v65-${{ inputs.category || 'sports' }}-
+
+      - name: Run SelinBot V6.5
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
         run: python selinbot.py
+
+      - name: Save unfinished Reels
+        if: always() && (inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0')
+        uses: actions/cache/save@v4
+        with:
+          path: .reel-work
+          key: selin-v65-${{ inputs.category || 'sports' }}-${{ github.run_id }}-${{ github.run_attempt }}
