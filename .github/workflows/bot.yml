@@ -1,5 +1,5 @@
 
-name: SelinBot V4.2
+name: SelinBot V4.3
 
 on:
   schedule:
@@ -42,3 +42,13 @@ jobs:
           git add content/
           git diff --cached --quiet || git commit -m "New Selin photo"
           git push
+
+      - name: Show photos
+        run: ls -lt content/
+
+      - name: Upload photos
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selin-Photos
+          path: content/
+          retention-days: 3
