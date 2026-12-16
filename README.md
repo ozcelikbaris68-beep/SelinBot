@@ -1,0 +1,2 @@
+# SelinBot
+AI Virtual Influencer
