@@ -1,298 +1,222 @@
-
 from pathlib import Path
 
 path = Path("selinbot.py")
 code = path.read_text(encoding="utf-8")
 
-start = code.index("def generate_video_clip(")
-end = code.index("def instagram_request(", start)
+if "def repair_frame(" not in code:
 
-new_code = '''
-def generate_video_clip(
-    image_url, movement, destination
-):
+    addition = '''
+def repair_frame(lock, frame, strength):
+    import cv2 as cv
+    import numpy as np
 
-    prompt = f"""
-Use the supplied reference image as the
-exact starting frame of the video.
+    source = cv.imread(str(REFERENCE))
 
-Animate the same fictional adult character.
-
-Movement: {movement}
-
-Preserve the exact facial identity.
-Preserve eyes, nose, lips and jawline.
-Preserve brunette hairstyle and hair color.
-Preserve skin tone and body proportions.
-Preserve clothing and surroundings.
-
-Keep her face visible throughout the video.
-
-Natural subtle human movement.
-Realistic blinking and breathing.
-Natural smartphone footage.
-Stable camera.
-Consistent facial identity.
-Realistic lighting.
-Sharp detailed background.
-
-No different person.
-No face replacement.
-No identity change.
-No hairstyle change.
-No clothing change.
-No camera cuts.
-No scene transitions.
-No exaggerated movement.
-
-Vertical 9:16 video.
-"""
-
-    response = requests.get(
-        f"{POLLINATIONS}/video/"
-        f"{quote(prompt, safe='')}",
-        headers={
-            **AI_HEADERS,
-            "Prefer": "respond-async"
-        },
-        params={
-            "model": VIDEO_MODEL,
-            "duration": 5,
-            "aspectRatio": "9:16",
-            "image": image_url,
-            "seed": 424242
-        },
-        timeout=600
-    )
-
-    check_response(response)
-
-    if response.status_code == 202:
-
-        job_id = response.json()["id"]
-
-        for attempt in range(90):
-
-            time.sleep(10)
-
-            job = requests.get(
-                f"{POLLINATIONS}/v1/jobs/{job_id}",
-                headers=AI_HEADERS,
-                timeout=60
-            )
-
-            check_response(job)
-
-            status = job.json().get("status")
-
-            print("Video durumu:", status, flush=True)
-
-            if status == "succeeded":
-
-                response = requests.get(
-                    f"{POLLINATIONS}/v1/jobs/"
-                    f"{job_id}/result",
-                    headers=AI_HEADERS,
-                    timeout=120
-                )
-
-                check_response(response)
-                break
-
-            if status in (
-                "failed", "cancelled", "expired"
-            ):
-                raise RuntimeError(
-                    "Video uretimi basarisiz."
-                )
-
-        else:
-            raise RuntimeError(
-                "Video uretimi zaman asimi."
-            )
-
-    if "json" in response.headers.get(
-        "Content-Type", ""
-    ).lower():
-        raise RuntimeError(
-            "API video yerine JSON dondurdu."
+    def detect(image):
+        h, w = image.shape[:2]
+        detector = cv.FaceDetectorYN.create(
+            "models/yunet.onnx",
+            "",
+            (w, h),
+            0.85,
+            0.3,
+            5000
         )
 
-    destination.write_bytes(response.content)
+        _, faces = detector.detect(image)
 
+        if faces is None or len(faces) != 1:
+            raise RuntimeError("Tek yuz gerekli.")
 
-def generate_reel(destination):
+        return faces[0]
 
-    print("V6.3 KARAKTER KORUMA SISTEMI")
+    try:
+        lock.check(frame)
+        return frame
+    except RuntimeError:
+        pass
 
-    reference_folder = Path("reels/references")
-    reference_folder.mkdir(
-        parents=True, exist_ok=True
+    src = detect(source)
+    dst = detect(frame)
+
+    matrix, _ = cv.estimateAffinePartial2D(
+        src[4:14].reshape(5, 2),
+        dst[4:14].reshape(5, 2),
+        method=cv.LMEDS
     )
 
-    reference = reference_folder / (
-        f"{stamp}_{category}_start.jpg"
+    if matrix is None:
+        raise RuntimeError("Yuz hizalanamadi.")
+
+    h, w = frame.shape[:2]
+
+    warped = cv.warpAffine(
+        source, matrix, (w, h)
     )
 
-    # Orijinal selin.jpg kullanilarak
-    # kategoriye uygun yeni fotograf uretilir.
-
-    if not reference.exists():
-        generate_photo(reference)
-
-    save_to_github(
-        [reference],
-        "V6.3 original character reference"
+    mask = np.zeros(
+        source.shape[:2],
+        dtype=np.uint8
     )
 
-    image_url = public_url(reference)
+    x, y, fw, fh = src[:4]
 
-    if category == "sports":
+    cv.ellipse(
+        mask,
+        (int(x + fw / 2), int(y + fh / 2)),
+        (int(fw * 0.43), int(fh * 0.46)),
+        0, 0, 360, 255, -1
+    )
 
-        scenes = [
-            "Gentle breathing and natural blinking",
-            "Slow relaxed shoulder and arm movement",
-            "Subtle fitness stretching and smiling"
-        ]
+    mask = cv.warpAffine(
+        mask, matrix, (w, h)
+    )
 
-    else:
+    alpha = cv.GaussianBlur(
+        mask, (0, 0), 5
+    ).astype(np.float32) / 255
 
-        scenes = [
-            "Gentle breathing and natural blinking",
-            "Slow natural head and hand movement",
-            "Relaxed posture and subtle smiling"
-        ]
+    alpha = alpha[:, :, None] * strength
 
-    with tempfile.TemporaryDirectory() as temp:
+    return np.clip(
+        frame * (1 - alpha) + warped * alpha,
+        0, 255
+    ).astype(np.uint8)
 
-        temp = Path(temp)
-        clips = []
 
-        for index, movement in enumerate(
-            scenes, start=1
-        ):
+def repair_video(lock, clip):
+    import cv2 as cv
 
-            print(
-                f"Sahne {index}/3 uretiliyor...",
-                flush=True
-            )
+    try:
+        lock.video(clip)
+        return
+    except RuntimeError as error:
+        print("Face Lock:", error)
 
-            raw = temp / f"raw_{index}.mp4"
-            clip = temp / f"clip_{index}.mp4"
+    strengths = [
+        0.25, 0.35, 0.45, 0.55, 0.65,
+        0.75, 0.85, 0.90, 0.95, 1.0
+    ]
 
-            generate_video_clip(
-                image_url,
-                movement,
-                raw
-            )
+    for attempt, strength in enumerate(
+        strengths, 1
+    ):
 
+        print(
+            f"Ucretsiz yuz duzeltme {attempt}/10",
+            flush=True
+        )
+
+        avi = clip.with_suffix(".repair.avi")
+        mp4 = clip.with_suffix(".repair.mp4")
+
+        cap = cv.VideoCapture(str(clip))
+
+        writer = cv.VideoWriter(
+            str(avi),
+            cv.VideoWriter_fourcc(*"MJPG"),
+            30,
+            (720, 1280)
+        )
+
+        try:
+            if not cap.isOpened():
+                raise RuntimeError("Video okunamadi.")
+
+            if not writer.isOpened():
+                raise RuntimeError("Video yazilamadi.")
+
+            while True:
+                ok, frame = cap.read()
+
+                if not ok:
+                    break
+
+                corrected = repair_frame(
+                    lock, frame, strength
+                )
+
+                writer.write(corrected)
+
+        except RuntimeError as error:
+            print(error)
+            continue
+
+        finally:
+            cap.release()
+            writer.release()
+
+        try:
             subprocess.run([
                 "ffmpeg",
+                "-v", "error",
                 "-y",
-                "-i", str(raw),
-                "-vf",
-                "scale=720:1280:"
-                "force_original_aspect_ratio=increase,"
-                "crop=720:1280,"
-                "setsar=1,fps=30,"
-                "tpad=stop_mode=clone:stop_duration=5",
-                "-t", "5",
+                "-i", str(avi),
                 "-c:v", "libx264",
-                "-preset", "fast",
-                "-crf", "20",
+                "-crf", "18",
                 "-pix_fmt", "yuv420p",
                 "-an",
-                "-movflags", "+faststart",
-                str(clip)
+                str(mp4)
             ], check=True)
 
-            clips.append(clip)
+            lock.video(mp4)
 
-            # Sonraki sahne onceki sahnenin
-            # son karesinden devam eder.
+            mp4.replace(clip)
 
-            if index < len(scenes):
+            print("YUZ DUZELTME BASARILI!")
+            return
 
-                next_reference = reference_folder / (
-                    f"{stamp}_{category}_frame_{index}.jpg"
-                )
+        except (
+            RuntimeError,
+            subprocess.CalledProcessError
+        ) as error:
 
-                subprocess.run([
-                    "ffmpeg",
-                    "-y",
-                    "-ss", "4.9",
-                    "-i", str(clip),
-                    "-frames:v", "1",
-                    "-q:v", "2",
-                    str(next_reference)
-                ], check=True)
+            print(
+                "Duzeltme basarisiz:",
+                error
+            )
 
-                if not next_reference.exists():
-                    raise RuntimeError(
-                        "Son kare alinamadi."
-                    )
+        finally:
+            avi.unlink(missing_ok=True)
+            mp4.unlink(missing_ok=True)
 
-                save_to_github(
-                    [next_reference],
-                    f"V6.3 scene {index} reference"
-                )
-
-                image_url = public_url(
-                    next_reference
-                )
-
-                print(
-                    "Sonraki sahne referansi hazir."
-                )
-
-        concat_file = temp / "concat.txt"
-
-        concat_file.write_text(
-            "\\\\n".join(
-                f"file '{clip.resolve()}'"
-                for clip in clips
-            ).replace("\\\\n", "\\n"),
-            encoding="utf-8"
-        )
-
-        subprocess.run([
-            "ffmpeg",
-            "-y",
-            "-f", "concat",
-            "-safe", "0",
-            "-i", str(concat_file),
-            "-c", "copy",
-            "-movflags", "+faststart",
-            str(destination)
-        ], check=True)
-
-    duration = float(
-        subprocess.check_output([
-            "ffprobe",
-            "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            str(destination)
-        ], text=True).strip()
+    raise RuntimeError(
+        "10 ucretsiz duzeltme basarisiz."
     )
-
-    if not 14.9 <= duration <= 15.1:
-        raise RuntimeError(
-            f"Beklenmeyen video suresi: {duration}"
-        )
-
-    print("V6.3 REELS HAZIR.")
-    print("Video suresi:", duration)
 
 
 '''
 
-updated = code[:start] + new_code + code[end:]
-updated = updated.replace("V6.2", "V6.3")
+    code = code.replace(
+        "def generate_reel(destination):",
+        addition + "def generate_reel(destination):",
+        1
+    )
 
-compile(updated, "selinbot.py", "exec")
+    code = code.replace(
+        "lock.video(clip)",
+        "repair_video(lock, clip)"
+    )
 
-path.write_text(updated, encoding="utf-8")
+    # Duzeltme fonksiyonunun kendi kontrolunu koru.
+    code = code.replace(
+        "def repair_video(lock, clip):\n"
+        "    import cv2 as cv\n\n"
+        "    try:\n"
+        "        repair_video(lock, clip)",
+        "def repair_video(lock, clip):\n"
+        "    import cv2 as cv\n\n"
+        "    try:\n"
+        "        lock.video(clip)"
+    )
 
-print("SELINBOT V6.3 GUNCELLEMESI BASARILI!")
- 
+    code = code.replace("V6.4", "V6.5")
+
+    compile(code, "selinbot.py", "exec")
+
+    path.write_text(code, encoding="utf-8")
+
+    print("V6.5 YUZ DUZELTME EKLENDI")
+
+else:
+    print("V6.5 zaten kurulu.")
