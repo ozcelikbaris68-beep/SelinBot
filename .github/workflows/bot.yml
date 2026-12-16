@@ -1,9 +1,13 @@
-name: SelinBot V7 Photo Only
+name: SelinBot V7.2
 
 on:
   schedule:
-    - cron: "0 5 * * *"
+    - cron: "0 7 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 12 * * *"
     - cron: "0 15 * * *"
+    - cron: "0 17 * * *"
+    - cron: "0 21 * * *"
 
   workflow_dispatch:
     inputs:
@@ -45,8 +49,22 @@ jobs:
           python-version: "3.11"
 
       - name: Install libraries
+        run: pip install requests pillow opencv-python-headless numpy
+
+      - name: Configure schedule
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          pip install requests pillow opencv-python-headless numpy
+          if [ "$EVENT" = "schedule" ]; then
+            case "$BOT_SCHEDULE" in
+              "0 7 * * *"|"0 12 * * *"|"0 17 * * *")
+                echo "CATEGORY=sports" >> "$GITHUB_ENV"
+                ;;
+              *)
+                echo "CATEGORY=lifestyle" >> "$GITHUB_ENV"
+                ;;
+            esac
+          fi
 
       - name: Validate Python
         run: python -m py_compile selinbot.py
@@ -56,4 +74,5 @@ jobs:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python selinbot.py
+        run: |
+          GITHUB_EVENT_NAME=workflow_dispatch python selinbot.py
