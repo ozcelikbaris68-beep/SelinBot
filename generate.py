@@ -3,319 +3,311 @@ import os
 import random
 import base64
 import requests
+from io import BytesIO
 from pathlib import Path
+from PIL import Image
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from PIL import Image
-from io import BytesIO
 
-VERSION = "4.6"
+API_KEY = os.environ["POLLINATIONS_API_KEY"]
 
-print(f"SelinBot V{VERSION} baslatildi.")
-
-KEY = os.getenv("POLLINATIONS_API_KEY")
-API = "https://gen.pollinations.ai"
+API_URL = "https://gen.pollinations.ai/v1/images/edits"
 MODEL = "black-forest-labs/flux.2-klein-4b"
 
-if not KEY:
-    raise RuntimeError("API anahtari bulunamadi.")
-
-if not Path("selin.jpg").is_file():
-    raise RuntimeError("selin.jpg bulunamadi.")
+REFERENCE = Path("selin.jpg")
+CONTENT = Path("content")
+CONTENT.mkdir(exist_ok=True)
 
 now = datetime.now(ZoneInfo("Europe/Istanbul"))
-date = now.strftime("%Y-%m-%d")
+today = now.strftime("%Y-%m-%d")
 
 event = os.getenv("GITHUB_EVENT_NAME", "")
 schedule = os.getenv("BOT_SCHEDULE", "")
+forced = os.getenv("FORCE_CATEGORY", "").strip().lower()
 
-if event == "schedule" and schedule == "0 5 * * *":
-    category = "sport"
-elif event == "schedule" and schedule == "0 15 * * *":
+# Kategori secimi
+
+if forced in ("sports", "lifestyle"):
+    category = forced
+elif forced == "random":
+    category = random.choice(["sports", "lifestyle"])
+elif schedule.startswith("0 5 "):
+    category = "sports"
+elif schedule.startswith("0 15 "):
     category = "lifestyle"
 else:
-    category = "sport" if now.hour < 15 else "lifestyle"
+    category = "sports" if now.hour < 12 else "lifestyle"
 
-os.makedirs("content", exist_ok=True)
+print("SelinBot V5.2")
+print("Kategori:", category)
 
-path = Path(f"content/{date}_{category}.jpg")
-
-if path.exists() and event != "workflow_dispatch":
-    print("Fotograf zaten mevcut. Bakiye korunuyor.")
-    raise SystemExit(0)
+# Dosya isimleri
 
 if event == "workflow_dispatch":
-    timestamp = now.strftime("%H%M%S_%f")
-    path = Path(
-        f"content/{date}_{category}_test_{timestamp}.jpg"
-    )
-    print("Manuel test modu aktif.")
-
-sport_scenes = [
-    "walking on a treadmill in a neighborhood gym",
-    "resting beside exercise equipment",
-    "walking on a public running track",
-    "stretching on a gym mat",
-    "walking along a seaside promenade",
-    "sitting on a gym bench",
-    "walking through a public park",
-    "doing light exercise in an ordinary gym"
-]
-
-life_scenes = [
-    "walking on a residential street in Istanbul",
-    "sitting at an outdoor neighborhood cafe",
-    "walking beside the Bosphorus",
-    "sitting on a public park bench",
-    "walking through a shopping center",
-    "standing beside a seaside railing",
-    "sitting on a sofa in an ordinary apartment",
-    "walking past neighborhood shops",
-    "waiting beside a pedestrian crossing",
-    "walking through a public garden",
-    "sitting on an apartment balcony",
-    "walking along a local shopping street",
-    "standing near a ferry terminal",
-    "walking through a neighborhood market"
-]
-
-sport_outfits = [
-    "black leggings and oversized white t-shirt",
-    "grey tracksuit and white sneakers",
-    "navy blue sportswear",
-    "black tracksuit and sneakers",
-    "oversized hoodie and sports leggings",
-    "comfortable grey sportswear"
-]
-
-life_outfits = [
-    "white t-shirt and blue jeans",
-    "beige sweater and jeans",
-    "oversized sweatshirt and jeans",
-    "denim jacket and black trousers",
-    "cream cardigan and casual trousers",
-    "black t-shirt and blue jeans",
-    "light blue shirt and jeans",
-    "brown sweater and black jeans",
-    "winter jacket and casual trousers",
-    "black coat and blue jeans"
-]
-
-hair_styles = [
-    "natural loose brunette hair",
-    "casual ponytail",
-    "slightly wavy hair",
-    "relaxed low ponytail",
-    "natural straight hair",
-    "casual hair bun"
-]
-
-camera_angles = [
-    "wide environmental composition",
-    "full body composition from four meters away",
-    "wide street photography composition",
-    "ordinary eye-level smartphone composition",
-    "wide composition showing the entire location",
-    "full body composition with surrounding scenery"
-]
-
-expressions = [
-    "relaxed neutral expression",
-    "looking toward the surroundings",
-    "gentle natural smile",
-    "looking casually to the side"
-]
-
-if category == "sport":
-    scene = random.choice(sport_scenes)
-    outfit = random.choice(sport_outfits)
+    stamp = now.strftime("%H%M%S_%f")
+    filename = f"{today}_{category}_test_{stamp}"
 else:
-    scene = random.choice(life_scenes)
-    outfit = random.choice(life_outfits)
+    filename = f"{today}_{category}"
 
-hair = random.choice(hair_styles)
-camera = random.choice(camera_angles)
-expression = random.choice(expressions)
+output = CONTENT / f"{filename}.jpg"
+caption_file = CONTENT / f"{filename}.txt"
+
+if output.exists():
+    print("Bugunun fotografi zaten mevcut.")
+    raise SystemExit(0)
+
+if not REFERENCE.exists():
+    raise SystemExit("selin.jpg bulunamadi.")
+
+# Spor mekanlari
+
+sports_locations = [
+    "modern gym in Istanbul",
+    "outdoor fitness park in Istanbul",
+    "running track in a green park",
+    "Bosphorus seaside jogging path",
+    "bright pilates studio",
+    "gym near large windows",
+    "outdoor basketball court",
+    "modern fitness studio"
+]
+
+sports_outfits = [
+    "black leggings and white sports shirt",
+    "grey leggings and black sports top",
+    "navy tracksuit and white sneakers",
+    "beige sports outfit and running shoes",
+    "dark green leggings and white sweatshirt",
+    "black joggers and oversized sports shirt"
+]
+
+sports_actions = [
+    "resting after a workout",
+    "holding a water bottle",
+    "walking casually after exercise",
+    "stretching naturally",
+    "preparing for a workout",
+    "sitting on a gym bench",
+    "taking a break after jogging"
+]
+
+# Gunluk yasam mekanlari
+
+lifestyle_locations = [
+    "cozy coffee shop in Istanbul",
+    "Bosphorus waterfront",
+    "Kadikoy streets",
+    "Besiktas neighborhood",
+    "quiet Istanbul bookstore",
+    "modern shopping center",
+    "green city park",
+    "small outdoor cafe",
+    "Istanbul ferry deck",
+    "historic streets of Galata"
+]
+
+lifestyle_outfits = [
+    "blue jeans and white shirt",
+    "black trousers and beige sweater",
+    "casual jeans and oversized hoodie",
+    "cream cardigan and dark jeans",
+    "brown jacket and white sneakers",
+    "black coat and casual trousers",
+    "simple everyday streetwear"
+]
+
+lifestyle_actions = [
+    "drinking coffee",
+    "walking naturally",
+    "looking at the scenery",
+    "reading a book",
+    "sitting casually",
+    "holding a takeaway coffee",
+    "looking through a shop window",
+    "enjoying a quiet afternoon"
+]
+
+# Rastgele sahne
+
+if category == "sports":
+    location = random.choice(sports_locations)
+    outfit = random.choice(sports_outfits)
+    action = random.choice(sports_actions)
+else:
+    location = random.choice(lifestyle_locations)
+    outfit = random.choice(lifestyle_outfits)
+    action = random.choice(lifestyle_actions)
+
+lighting = random.choice([
+    "natural daylight",
+    "soft overcast daylight",
+    "warm natural sunlight",
+    "realistic ambient lighting"
+])
+
+angle = random.choice([
+    "natural eye level photograph",
+    "casual three quarter angle",
+    "wide environmental photograph",
+    "candid full body photograph"
+])
+
+# Fotograf promptu
 
 prompt = f"""
-Create a photorealistic environmental lifestyle
-image featuring the fictional adult virtual
-influencer from the reference image.
+Create a photorealistic image of the same fictional
+23-year-old adult virtual influencer from the reference.
 
-Scene: {scene}.
-Clothing: {outfit}.
-Hair: {hair}.
-Expression: {expression}.
-Composition: {camera}.
+Preserve her facial identity, brunette hair,
+facial proportions and consistent appearance.
 
-Use the reference image for facial identity,
-not for its background, lighting, camera angle
-or composition.
+Location: {location}
+Clothing: {outfit}
+Activity: {action}
+Lighting: {lighting}
+Camera angle: {angle}
 
-The environment is the main visual subject.
-The character is naturally part of the scene.
+Natural everyday smartphone photography.
+Shot using a 24mm wide angle smartphone camera.
 
-Show the surrounding architecture, furniture,
-streets, objects and environmental details
-where appropriate.
+The environment is an important part of the image.
+The person occupies approximately 30 to 50 percent
+of the composition.
 
-Use a wide environmental composition.
-The character occupies approximately
-30 to 50 percent of the image height.
-
-Ordinary smartphone main camera perspective.
-24mm equivalent lens.
 Deep depth of field.
-Sharp foreground, middle ground and background.
-Clear environmental details throughout the frame.
-
-Natural available light appropriate to the scene.
-Realistic shadows and balanced exposure.
+Sharp detailed background.
+Realistic surroundings.
 Natural skin texture.
-Accurate anatomy and body proportions.
-Realistic fabric and clothing folds.
-Relaxed everyday body language.
+Natural body proportions.
+Realistic hands.
+Relaxed facial expression.
+Authentic casual posture.
+Subtle natural imperfections.
+Realistic shadows and reflections.
 
-Preserve the recognizable identity of the
-fictional character, including brown eyes,
-brunette hair and freckles.
-
-Do not create a portrait or close-up.
 No portrait mode.
-No background blur.
-No artificial depth of field.
+No artificial background blur.
 No bokeh.
-No shallow focus.
-No cinematic lighting.
-No studio lighting.
-No glamour composition.
-No beauty filters.
-No exaggerated posing.
-No artificial skin smoothing.
+No beauty filter.
+No plastic skin.
+No excessive makeup.
+No exaggerated body proportions.
+No studio photography.
+No watermark.
+No text overlay.
 
 Vertical 3:4 composition.
 """
 
-buffer = BytesIO()
+seed = random.randint(1, 2147483647)
 
-with Image.open("selin.jpg") as reference:
-    reference.convert("RGB").save(
-        buffer,
+print("Mekan:", location)
+print("Kiyafet:", outfit)
+print("Aktivite:", action)
+print("Seed:", seed)
+
+# Pollinations fotograf uretimi
+
+headers = {
+    "Authorization": f"Bearer {API_KEY}"
+}
+
+data = {
+    "model": MODEL,
+    "prompt": prompt,
+    "size": "768x1024",
+    "n": "1",
+    "seed": str(seed),
+    "response_format": "b64_json"
+}
+
+print("Fotograf uretiliyor...")
+
+with REFERENCE.open("rb") as ref:
+    files = {
+        "image": ("selin.jpg", ref, "image/jpeg")
+    }
+
+    response = requests.post(
+        API_URL,
+        headers=headers,
+        data=data,
+        files=files,
+        timeout=300
+    )
+
+if not response.ok:
+    print("API hatasi:", response.status_code)
+    print(response.text.replace(API_KEY, "***"))
+    raise SystemExit(1)
+
+try:
+    result = response.json()
+    encoded = result["data"][0]["b64_json"]
+    image_bytes = base64.b64decode(encoded)
+
+    image = Image.open(BytesIO(image_bytes))
+    image = image.convert("RGB")
+
+    image.save(
+        output,
         format="JPEG",
         quality=95
     )
 
-buffer.seek(0)
+except Exception as error:
+    print("Gorsel kaydetme hatasi:", error)
+    raise SystemExit(1)
 
-headers = {
-    "Authorization": f"Bearer {KEY}"
-}
+# Instagram aciklamalari
 
-print("==============================")
-print("SELINBOT V4.6")
-print("Kategori:", category)
-print("Sahne:", scene)
-print("Kombin:", outfit)
-print("Kamera:", camera)
-print("Model:", MODEL)
-print("==============================")
-
-response = requests.post(
-    f"{API}/v1/images/edits",
-    headers=headers,
-    files={
-        "image": (
-            "selin.jpg",
-            buffer,
-            "image/jpeg"
-        )
-    },
-    data={
-        "model": MODEL,
-        "prompt": prompt,
-        "size": "768x1024",
-        "n": "1",
-        "response_format": "b64_json",
-        "seed": str(
-            random.randint(1, 999999999)
-        )
-    },
-    timeout=240
-)
-
-if response.status_code != 200:
-    print("API Error:", response.text[:1500])
-    print("Otomatik tekrar yapilmayacak.")
-    response.raise_for_status()
-
-result = response.json()["data"][0]
-
-if result.get("b64_json"):
-    raw = base64.b64decode(
-        result["b64_json"]
-    )
-
-elif result.get("url"):
-    download = requests.get(
-        result["url"],
-        timeout=60
-    )
-
-    download.raise_for_status()
-    raw = download.content
-
-else:
-    raise RuntimeError(
-        "Fotograf verisi bulunamadi."
-    )
-
-image = Image.open(
-    BytesIO(raw)
-).convert("RGB")
-
-temp_path = path.with_suffix(".tmp")
-
-image.save(
-    temp_path,
-    format="JPEG",
-    quality=95
-)
-
-temp_path.replace(path)
-
-sport_captions = [
-    "Hareket zamanı. 💪",
-    "Küçük adımlar, büyük hedefler.",
-    "Günün enerjisi.",
-    "Spor zamanı."
+sports_captions = [
+    "Bugün de kendim için bir adım daha. 💪",
+    "Küçük adımlar büyük değişimler getirir. ✨",
+    "Günün en enerjik zamanı. 🏋️",
+    "Biraz hareket biraz motivasyon. 🌿",
+    "Her gün biraz daha güçlü. 🤍",
+    "Kendine ayırdığın zaman değerlidir.",
+    "Enerjini kendine sakla. ⚡",
+    "Disiplin ve motivasyon. 🖤",
+    "Güzel bir başlangıç. 🌸",
+    "Hareketin verdiği enerji. 💫"
 ]
 
-life_captions = [
-    "İstanbul'dan bir kare.",
-    "Hayatın küçük güzellikleri.",
-    "Bugünden bir kare.",
-    "Şehrin içinde küçük bir mola.",
-    "Biraz huzur. 🤍"
+lifestyle_captions = [
+    "İstanbul'un en güzel anlarından biri. 🤍",
+    "Küçük mutluluklar büyük anılar. ☕",
+    "Bugünden güzel bir kare. ✨",
+    "Hayatın sakin anları. 🌸",
+    "Biraz kahve biraz İstanbul. 🌿",
+    "Günün en güzel molası. 🤎",
+    "Anın tadını çıkarmak. 🦋",
+    "Sade ve güzel. 🤍",
+    "Biraz huzur. 🌷",
+    "Güzel detaylar. 💫",
+    "İstanbul'un renkleri. 🍂",
+    "Kendime küçük bir mola. ☕"
 ]
 
-if category == "sport":
-    caption = random.choice(sport_captions)
-    hashtags = "#fitness #sport #virtualinfluencer"
+if category == "sports":
+    caption = random.choice(sports_captions)
+    hashtags = (
+        "#fitness #spor #gym #workout #istanbul"
+    )
 else:
-    caption = random.choice(life_captions)
-    hashtags = "#lifestyle #istanbul #virtualinfluencer"
+    caption = random.choice(lifestyle_captions)
+    hashtags = (
+        "#istanbul #lifestyle #daily #style #keşfet"
+    )
 
-caption += (
-    "\n\nSanal influencer | AI-generated\n"
-    + hashtags
-)
+caption += "\n\n" + hashtags
 
-path.with_suffix(".txt").write_text(
+caption_file.write_text(
     caption,
     encoding="utf-8"
 )
 
-print("==============================")
-print("FOTOGRAF BASARIYLA URETILDI")
-print("DOSYA:", path)
-print("==============================")
+print("SELINBOT V5.2 BASARILI")
+print("Kategori:", category)
+print("Fotograf:", output)
+print("Aciklama:", caption_file)
