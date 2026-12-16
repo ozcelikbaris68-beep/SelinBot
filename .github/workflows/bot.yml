@@ -1,22 +1,31 @@
 
-name: SelinBot V5.1
+name: SelinBot V6.2
 
 on:
   schedule:
     - cron: "0 5 * * *"
     - cron: "0 15 * * *"
+    - cron: "0 17 * * 0"
 
   workflow_dispatch:
     inputs:
+      content_type:
+        description: "Icerik turu"
+        required: true
+        default: "photo"
+        type: choice
+        options:
+          - photo
+          - reels
+
       category:
-        description: "Selin icerik kategorisi"
+        description: "Kategori"
         required: true
         default: "sports"
         type: choice
         options:
           - sports
           - lifestyle
-          - random
 
 permissions:
   contents: write
@@ -26,14 +35,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  generate-and-publish:
+  selinbot:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
 
     env:
       TZ: Europe/Istanbul
+      PYTHONUNBUFFERED: "1"
+
+      CONTENT_TYPE: ${{ inputs.content_type }}
+      CATEGORY: ${{ inputs.category }}
       BOT_SCHEDULE: ${{ github.event.schedule }}
-      SELECTED_CATEGORY: ${{ inputs.category }}
 
     steps:
       - name: Checkout
@@ -44,58 +56,18 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install libraries
+      - name: Install Python libraries
         run: pip install requests pillow
 
-      - name: Select category
+      - name: Install FFmpeg
+        if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
         run: |
-          python - <<'PY'
-          import os
-          import random
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
-          category = os.getenv("SELECTED_CATEGORY", "")
-          schedule = os.getenv("BOT_SCHEDULE", "")
-
-          if category == "random":
-              category = random.choice(["sports", "lifestyle"])
-
-          if not category:
-              category = (
-                  "sports"
-                  if schedule.startswith("0 5 ")
-                  else "lifestyle"
-              )
-
-          with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write(f"FORCE_CATEGORY={category}\n")
-
-          print("Secilen kategori:", category)
-          PY
-
-      - name: Generate Selin photo
+      - name: Run SelinBot V6.2
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
-        run: python generate.py
-
-      - name: Save photo to GitHub
-        run: |
-          git config user.name "SelinBot"
-          git config user.email "bot@selinbot.local"
-          git add content/
-          git diff --cached --quiet || git commit -m "SelinBot V5.1 new photo"
-          git push
-
-      - name: Publish to Instagram
-        env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python publish.py
-
-      - name: Save publishing status
-        if: always()
-        run: |
-          git config user.name "SelinBot"
-          git config user.email "bot@selinbot.local"
-          git add content/
-          git diff --cached --quiet || git commit -m "Instagram publishing status"
-          git push
+        run: python selinbot.py
