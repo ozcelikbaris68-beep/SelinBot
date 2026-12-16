@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 from io import BytesIO
 
-VERSION = "4.3"
+VERSION = "4.4"
 
 print(f"SelinBot V{VERSION} baslatildi.")
 
@@ -40,51 +40,67 @@ os.makedirs("content", exist_ok=True)
 
 path = Path(f"content/{date}_{category}.jpg")
 
-# Bakiye koruma sistemi
+# Otomatik uretimde bakiye koruma
 if path.exists() and event != "workflow_dispatch":
     print("Bugunun fotografi zaten mevcut.")
     print("Bakiye korunuyor.")
     raise SystemExit(0)
 
-# Manuel testlerde eski fotografi koru
+# Gunde en fazla bir manuel test
 if event == "workflow_dispatch":
+    existing_tests = list(
+        Path("content").glob(
+            f"{date}_*_test_*.jpg"
+        )
+    )
+
+    if existing_tests:
+        print("Bugun zaten manuel test yapildi.")
+        print("Mevcut test:", existing_tests[-1])
+        raise SystemExit(0)
+
     timestamp = now.strftime("%H%M%S")
+
     path = Path(
         f"content/{date}_{category}_test_{timestamp}.jpg"
     )
+
     print("Manuel test modu aktif.")
 
 sport_scenes = [
+    "walking on a treadmill at an ordinary gym",
     "resting on a gym bench after exercise",
-    "standing beside a treadmill",
-    "walking outdoors in sportswear",
-    "stretching naturally on a yoga mat",
-    "relaxing after a workout",
-    "standing beside a gym window",
-    "walking along the seaside",
-    "sitting in a fitness studio"
+    "stretching on a yoga mat",
+    "walking outdoors in a public park",
+    "standing next to exercise equipment",
+    "walking along the seaside in sportswear",
+    "doing light exercises in a fitness studio",
+    "walking on an outdoor running track"
 ]
 
 life_scenes = [
-    "sitting outside a neighborhood cafe",
     "walking along an Istanbul street",
-    "relaxing on a sofa at home",
-    "sitting on a park bench",
-    "standing beside an apartment window",
+    "sitting outside a neighborhood cafe",
     "walking along the Bosphorus",
-    "sitting on a balcony",
+    "sitting on a public park bench",
     "walking through a shopping center",
-    "sitting in a cozy coffee shop",
-    "standing in a quiet garden"
+    "standing beside a seaside railing",
+    "relaxing on a sofa at home",
+    "walking through a quiet residential street",
+    "sitting at an outdoor cafe table",
+    "walking through a public garden",
+    "standing on an apartment balcony",
+    "walking through a local shopping street"
 ]
 
 sport_outfits = [
     "black leggings and oversized white t-shirt",
-    "grey comfortable fitness outfit",
+    "grey tracksuit and white sneakers",
     "navy blue sportswear",
     "pink sports top and black leggings",
-    "black tracksuit",
-    "white sports top and grey leggings"
+    "black tracksuit and sneakers",
+    "white sports top and grey leggings",
+    "oversized hoodie and sports leggings"
 ]
 
 life_outfits = [
@@ -95,8 +111,9 @@ life_outfits = [
     "denim jacket and black trousers",
     "cream cardigan and casual trousers",
     "black t-shirt and blue jeans",
-    "light blue casual shirt",
-    "brown sweater and black jeans"
+    "light blue casual shirt and jeans",
+    "brown sweater and black jeans",
+    "winter jacket and casual trousers"
 ]
 
 hair_styles = [
@@ -104,31 +121,32 @@ hair_styles = [
     "casual ponytail",
     "slightly wavy loose hair",
     "relaxed low ponytail",
-    "natural straight hair"
+    "natural straight hair",
+    "casual hair bun"
 ]
 
 expressions = [
     "gentle natural smile",
     "relaxed neutral expression",
     "looking casually to the side",
-    "subtle cheerful expression",
+    "looking toward the surroundings",
     "natural thoughtful expression"
 ]
 
 camera_angles = [
-    "eye-level portrait",
-    "slightly angled portrait",
-    "casual waist-up composition",
-    "natural three-quarter portrait",
-    "relaxed seated portrait",
-    "casual smartphone portrait"
+    "full body environmental photograph",
+    "wide angle everyday lifestyle photograph",
+    "full body photograph from three meters away",
+    "wide scene showing the surroundings",
+    "casual walking photograph from a distance",
+    "natural seated photograph showing the environment"
 ]
 
 lighting = [
     "soft overcast daylight",
     "ordinary ambient daylight",
     "natural indirect light",
-    "soft afternoon sunlight"
+    "ordinary indoor lighting"
 ]
 
 if category == "sport":
@@ -144,13 +162,13 @@ camera = random.choice(camera_angles)
 light = random.choice(lighting)
 
 prompt = f"""
-Create a photorealistic lifestyle photograph
+Create a photorealistic everyday lifestyle image
 of the fictional adult virtual influencer
 shown in the reference image.
 
 Preserve her recognizable facial identity,
-eye shape, nose, lips, freckles, brown eyes
-and natural facial proportions.
+brown eyes, brunette hair, freckles,
+nose shape and facial proportions.
 
 Scene: {scene}.
 Clothing: {outfit}.
@@ -159,22 +177,41 @@ Expression: {expression}.
 Camera: {camera}.
 Lighting: {light}.
 
-Natural everyday lifestyle photography.
-Relaxed body language and believable posture.
-Natural skin texture and realistic pores.
-Detailed individual hair strands.
-Anatomically accurate hands and fingers.
-Realistic clothing folds and fabric texture.
-Natural human proportions.
-Believable everyday surroundings.
-Balanced exposure and natural colors.
-Moderate depth of field.
-Casual smartphone camera composition.
+Show the character naturally interacting
+with her surroundings.
 
-Avoid distorted anatomy, extra fingers,
-extra limbs, plastic skin, glossy rendering,
-excessive retouching, unnatural poses,
-artificial studio lighting and excessive blur.
+Prioritize the entire scene instead of
+the character's face.
+
+Full body or wide environmental composition.
+Include the surrounding environment.
+Natural body proportions.
+Relaxed everyday posture.
+Realistic clothing and fabric folds.
+Natural skin and hair texture.
+Anatomically correct hands and fingers.
+Ordinary smartphone camera perspective.
+26mm equivalent wide-angle lens.
+Deep depth of field.
+Clear and detailed background.
+Balanced natural colors.
+Ordinary ambient lighting.
+
+The character should occupy approximately
+40 to 60 percent of the image height.
+
+Do not create a close-up portrait.
+Do not crop tightly around the face.
+Do not use portrait mode.
+No bokeh.
+No excessive background blur.
+No studio lighting.
+No glamour photography.
+No beauty filters.
+No cinematic effects.
+No exaggerated posing.
+No distorted anatomy.
+No extra fingers or limbs.
 
 Vertical 3:4 composition.
 """
@@ -194,13 +231,16 @@ headers = {
     "Authorization": f"Bearer {KEY}"
 }
 
+print("==============================")
+print("SELINBOT V4.4")
 print("Kategori:", category)
 print("Sahne:", scene)
 print("Kombin:", outfit)
 print("Sac:", hair)
 print("Kamera:", camera)
 print("Model:", MODEL)
-print("Tek uretim istegi gonderiliyor...")
+print("Tek uretim istegi gonderiliyor.")
+print("==============================")
 
 response = requests.post(
     f"{API}/v1/images/edits",
@@ -233,20 +273,27 @@ if response.status_code != 200:
 result = response.json()["data"][0]
 
 if result.get("b64_json"):
-    raw = base64.b64decode(result["b64_json"])
+    raw = base64.b64decode(
+        result["b64_json"]
+    )
 
 elif result.get("url"):
     download = requests.get(
         result["url"],
         timeout=60
     )
+
     download.raise_for_status()
     raw = download.content
 
 else:
-    raise RuntimeError("Fotograf verisi bulunamadi.")
+    raise RuntimeError(
+        "Fotograf verisi bulunamadi."
+    )
 
-image = Image.open(BytesIO(raw)).convert("RGB")
+image = Image.open(
+    BytesIO(raw)
+).convert("RGB")
 
 temp_path = path.with_suffix(".tmp")
 
@@ -259,19 +306,20 @@ image.save(
 temp_path.replace(path)
 
 sport_captions = [
-    "Bugün de kendime zaman ayırdım. 💪",
+    "Bugün de hareket zamanı. 💪",
     "Küçük adımlar, büyük hedefler.",
-    "Güne hareketle başlamak.",
-    "Bugünün enerjisi.",
-    "Kendimin daha iyi bir versiyonu."
+    "Güne enerjiyle başlamak.",
+    "Spor zamanı.",
+    "Her gün biraz daha ileri."
 ]
 
 life_captions = [
     "Hayatın küçük güzellikleri. 🤍",
     "Bugünden bir kare.",
-    "Biraz huzur, biraz kahve.",
-    "Kendime ayırdığım zaman.",
-    "Güzel anılar biriktiriyorum."
+    "Biraz huzur.",
+    "Günün güzel anları.",
+    "Şehrin içinde küçük bir mola.",
+    "İstanbul'dan bir kare."
 ]
 
 if category == "sport":
