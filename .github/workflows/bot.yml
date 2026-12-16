@@ -1,4 +1,4 @@
-name: SelinBot V2
+name: SelinBot V3
 
 on:
   schedule:
@@ -21,11 +21,11 @@ jobs:
           python-version: "3.11"
 
       - name: Install libraries
-        run: pip install requests fal-client
+        run: pip install requests pillow
 
       - name: Generate photo
         env:
-          FAL_KEY: ${{ secrets.FAL_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
         run: python generate.py
 
       - name: Save content
