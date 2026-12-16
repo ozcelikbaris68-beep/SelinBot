@@ -1,8 +1,21 @@
 
-name: SelinBot V6 Reels
+name: SelinBot V6.1 Reels
 
 on:
   workflow_dispatch:
+    inputs:
+      category:
+        description: "Reels kategorisi"
+        required: true
+        default: "sports"
+        type: choice
+        options:
+          - sports
+          - lifestyle
+          - walking
+          - dance
+          - fashion
+          - random
 
 permissions:
   contents: write
@@ -29,13 +42,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Generate 15 second Reel
+      - name: Generate Selin Reel
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          SELECTED_CATEGORY: ${{ inputs.category }}
         run: |
           python - <<'PY'
           import os
           import time
+          import random
           import requests
           import subprocess
           from pathlib import Path
@@ -45,12 +60,31 @@ jobs:
 
           KEY = os.environ["POLLINATIONS_API_KEY"]
           REPO = os.environ["GITHUB_REPOSITORY"]
+
           MODEL = "alibaba/wan-2.2-fast"
           API = "https://gen.pollinations.ai"
 
           HEADERS = {
               "Authorization": f"Bearer {KEY}"
           }
+
+          categories = [
+              "sports",
+              "lifestyle",
+              "walking",
+              "dance",
+              "fashion"
+          ]
+
+          category = os.getenv(
+              "SELECTED_CATEGORY", "sports"
+          )
+
+          if category == "random":
+              category = random.choice(categories)
+
+          if category not in categories:
+              raise SystemExit("Gecersiz kategori.")
 
           now = datetime.now(
               ZoneInfo("Europe/Istanbul")
@@ -59,7 +93,11 @@ jobs:
           folder = Path("reels")
           folder.mkdir(exist_ok=True)
 
-          filename = now.strftime("%Y-%m-%d_%H%M%S")
+          filename = (
+              now.strftime("%Y-%m-%d_%H%M%S")
+              + "_" + category
+          )
+
           output = folder / f"{filename}.mp4"
 
           sha = subprocess.check_output(
@@ -67,8 +105,18 @@ jobs:
               text=True
           ).strip()
 
+          # Kategoriye uygun referans
+
+          reference_category = (
+              "sports"
+              if category in ("sports", "dance")
+              else "lifestyle"
+          )
+
           photos = sorted(
-              Path("content").glob("*_sports*.jpg"),
+              Path("content").glob(
+                  f"*_{reference_category}*.jpg"
+              ),
               reverse=True
           )
 
@@ -77,21 +125,105 @@ jobs:
               if photos else "selin.jpg"
           )
 
+          if not Path(reference).exists():
+              raise SystemExit(
+                  "Referans fotograf bulunamadi."
+              )
+
           image_url = (
               f"https://raw.githubusercontent.com/"
               f"{REPO}/{sha}/{reference}"
           )
 
-          scenes = [
-              "Natural relaxed body movement, "
-              "gentle breathing and looking around.",
+          # Kategori hareketleri
 
-              "Natural fitness movement, "
-              "gentle stretching and relaxed posture.",
+          scene_library = {
 
-              "Natural head movement, "
-              "subtle smile and relaxed body motion."
-          ]
+              "sports": [
+                  "Natural gentle fitness stretching",
+                  "Relaxed athletic body movement",
+                  "Natural post workout movement"
+              ],
+
+              "lifestyle": [
+                  "Relaxed natural everyday movement",
+                  "Looking around with a gentle smile",
+                  "Casual hand and head movement"
+              ],
+
+              "walking": [
+                  "Taking natural relaxed steps",
+                  "Walking with realistic arm movement",
+                  "Walking slowly and looking around"
+              ],
+
+              "dance": [
+                  "Gentle rhythmic dance movement",
+                  "Natural coordinated arm movement",
+                  "Relaxed casual dance steps"
+              ],
+
+              "fashion": [
+                  "Natural fashion model movement",
+                  "Slow elegant body turn",
+                  "Relaxed outfit presentation"
+              ]
+          }
+
+          scenes = scene_library[category]
+
+          # Instagram aciklamalari
+
+          captions = {
+
+              "sports": [
+                  "Biraz hareket biraz motivasyon. 💪",
+                  "Her gün biraz daha güçlü. ✨",
+                  "Enerjini yüksek tut. 🤍"
+              ],
+
+              "lifestyle": [
+                  "Hayatın güzel detayları. 🌸",
+                  "Günün en güzel anı. ☕",
+                  "Biraz huzur biraz mutluluk."
+              ],
+
+              "walking": [
+                  "İstanbul sokaklarında. 🤍",
+                  "Biraz yürüyüş biraz huzur. 🌿",
+                  "Şehrin ritmine karışmak."
+              ],
+
+              "dance": [
+                  "Biraz ritim biraz enerji. 💃",
+                  "Müziğin ritmine bırak kendini.",
+                  "Hareketin enerjisi. ✨"
+              ],
+
+              "fashion": [
+                  "Bugünün tarzı. 🤎",
+                  "Sade ama güzel. ✨",
+                  "Küçük detaylar büyük farklar."
+              ]
+          }
+
+          hashtags = {
+
+              "sports":
+                  "#fitness #spor #workout #reels",
+
+              "lifestyle":
+                  "#lifestyle #istanbul #daily #reels",
+
+              "walking":
+                  "#walking #istanbul #street #reels",
+
+              "dance":
+                  "#dance #dans #reels #keşfet",
+
+              "fashion":
+                  "#fashion #style #kombin #reels"
+          }
 
           def generate_scene(action, index):
 
@@ -99,23 +231,36 @@ jobs:
           Animate the fictional adult virtual influencer
           in the reference photograph.
 
-          Preserve facial identity, hairstyle, clothing,
-          body proportions and environment.
-
+          Category: {category}
           Movement: {action}
 
-          Realistic human motion.
+          Preserve facial identity and hairstyle.
+          Preserve natural body proportions.
+          Preserve clothing and surroundings.
+
+          Realistic human movement.
+          Natural body physics.
           Natural smartphone video.
-          Consistent facial identity.
           Stable camera.
-          Natural lighting.
+          Consistent facial identity.
+          Natural skin texture.
           Sharp detailed background.
-          No face distortion.
+          Realistic lighting.
+          Smooth natural motion.
+
+          No facial distortion.
+          No extra limbs.
           No unnatural movement.
-          Vertical fitness lifestyle video.
+          No artificial background blur.
+          No text overlay.
+
+          Vertical 9:16 video.
           """
 
-              print(f"Sahne {index}/3 uretiliyor...")
+              print(
+                  f"Sahne {index}/3 uretiliyor...",
+                  flush=True
+              )
 
               response = requests.get(
                   f"{API}/video/{quote(prompt, safe='')}",
@@ -127,7 +272,10 @@ jobs:
                       "model": MODEL,
                       "duration": 5,
                       "aspectRatio": "9:16",
-                      "image[0]": image_url
+                      "image[0]": image_url,
+                      "seed": random.randint(
+                          1, 2147483647
+                      )
                   },
                   timeout=600
               )
@@ -150,19 +298,27 @@ jobs:
 
                       status = job.json().get("status")
 
-                      print("Video durumu:", status)
+                      print(
+                          "Video durumu:", status,
+                          flush=True
+                      )
 
                       if status == "succeeded":
 
                           response = requests.get(
-                              f"{API}/v1/jobs/{job_id}/result",
+                              f"{API}/v1/jobs/"
+                              f"{job_id}/result",
                               headers=HEADERS,
                               timeout=120
                           )
 
                           break
 
-                      if status == "failed":
+                      if status in (
+                          "failed",
+                          "cancelled",
+                          "expired"
+                      ):
                           raise RuntimeError(
                               "Video uretimi basarisiz."
                           )
@@ -174,15 +330,30 @@ jobs:
 
               if not response.ok:
 
-                  print("API hatasi:", response.status_code)
-                  print(response.text.replace(KEY, "***"))
+                  print(
+                      "API hatasi:",
+                      response.status_code
+                  )
+
+                  print(
+                      response.text.replace(
+                          KEY, "***"
+                      )
+                  )
 
                   raise SystemExit(1)
 
-              raw = folder / f"{filename}_raw_{index}.mp4"
-              clip = folder / f"{filename}_clip_{index}.mp4"
+              raw = folder / (
+                  f"{filename}_raw_{index}.mp4"
+              )
+
+              clip = folder / (
+                  f"{filename}_clip_{index}.mp4"
+              )
 
               raw.write_bytes(response.content)
+
+              # Instagram uyumlu format
 
               subprocess.run([
                   "ffmpeg",
@@ -191,8 +362,10 @@ jobs:
                   "-vf",
                   "scale=720:1280:"
                   "force_original_aspect_ratio=increase,"
-                  "crop=720:1280,setsar=1,"
-                  "fps=30,tpad=stop_mode=clone:stop_duration=5",
+                  "crop=720:1280,"
+                  "setsar=1,"
+                  "fps=30,"
+                  "tpad=stop_mode=clone:stop_duration=5",
                   "-t", "5",
                   "-c:v", "libx264",
                   "-preset", "fast",
@@ -209,19 +382,26 @@ jobs:
 
               return clip
 
-          print("SELINBOT V6")
-          print("Hedef: 15 saniye")
-          print("Referans:", reference)
+          print("SELINBOT V6.1 REELS")
+          print("Kategori:", category)
           print("Model:", MODEL)
+          print("Referans:", reference)
+          print("Hedef sure: 15 saniye")
 
           clips = []
 
-          for index, action in enumerate(scenes, start=1):
+          for index, action in enumerate(
+              scenes, start=1
+          ):
               clips.append(
                   generate_scene(action, index)
               )
 
-          concat_file = folder / f"{filename}_concat.txt"
+          # Sahneleri birlestir
+
+          concat_file = folder / (
+              f"{filename}_concat.txt"
+          )
 
           concat_file.write_text(
               "\n".join(
@@ -230,6 +410,8 @@ jobs:
               ),
               encoding="utf-8"
           )
+
+          print("Sahneler birlestiriliyor...")
 
           subprocess.run([
               "ffmpeg",
@@ -242,26 +424,78 @@ jobs:
               str(output)
           ], check=True)
 
+          # Video suresini kontrol et
+
+          duration = float(
+              subprocess.check_output([
+                  "ffprobe",
+                  "-v", "error",
+                  "-show_entries", "format=duration",
+                  "-of", "default=noprint_wrappers=1:"
+                  "nokey=1",
+                  str(output)
+              ], text=True).strip()
+          )
+
+          if not 14.9 <= duration <= 15.1:
+              raise RuntimeError(
+                  f"Beklenmeyen video suresi: {duration}"
+              )
+
+          # Gecici dosyalari temizle
+
           for clip in clips:
               clip.unlink(missing_ok=True)
 
           concat_file.unlink(missing_ok=True)
 
-          print("SELINBOT V6 VIDEO BASARILI!")
+          # Aciklamayi kaydet
+
+          caption = random.choice(
+              captions[category]
+          )
+
+          caption += "\n\n" + hashtags[category]
+
+          output.with_suffix(".txt").write_text(
+              caption,
+              encoding="utf-8"
+          )
+
+          with open(
+              os.environ["GITHUB_ENV"],
+              "a",
+              encoding="utf-8"
+          ) as env_file:
+
+              env_file.write(
+                  f"REEL_PATH={output.as_posix()}\n"
+              )
+
+              env_file.write(
+                  f"REEL_CATEGORY={category}\n"
+              )
+
+          print("SELINBOT V6.1 BASARILI!")
+          print("Kategori:", category)
+          print("Sure:", duration)
           print("Video:", output)
+          print("Aciklama:", caption)
           PY
 
-      - name: Save video
+      - name: Save Reel to GitHub
         run: |
           git config user.name "SelinBot"
           git config user.email "bot@selinbot.local"
-          git add reels/
-          git diff --cached --quiet || git commit -m "SelinBot V6 new Reel"
+          git add "$REEL_PATH" "${REEL_PATH%.mp4}.txt"
+          git diff --cached --quiet || git commit -m "SelinBot V6.1 new Reel"
           git push
 
-      - name: Upload video
+      - name: Upload Reel
         uses: actions/upload-artifact@v4
         with:
-          name: Selin-Reels
-          path: reels/
+          name: Selin-Reel-${{ env.REEL_CATEGORY }}
+          path: |
+            ${{ env.REEL_PATH }}
+            reels/*.txt
           retention-days: 3
