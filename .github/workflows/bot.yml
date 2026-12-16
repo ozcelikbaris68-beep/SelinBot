@@ -1,4 +1,3 @@
-
 name: SelinBot V6.5
 
 on:
@@ -10,18 +9,22 @@ on:
   workflow_dispatch:
     inputs:
       content_type:
-        description: Icerik turu
+        description: "Icerik turu"
         required: true
-        default: photo
+        default: "photo"
         type: choice
-        options: [photo, reels]
+        options:
+          - photo
+          - reels
 
       category:
-        description: Kategori
+        description: "Kategori"
         required: true
-        default: sports
+        default: "sports"
         type: choice
-        options: [sports, lifestyle]
+        options:
+          - sports
+          - lifestyle
 
 permissions:
   contents: write
@@ -43,14 +46,17 @@ jobs:
       BOT_SCHEDULE: ${{ github.event.schedule }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install libraries
-        run: pip install requests pillow
+        run: |
+          pip install requests pillow
 
       - name: Install Face Lock and FFmpeg
         if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
@@ -58,18 +64,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pip install opencv-python-headless numpy
+
           mkdir -p models
+
           curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o models/yunet.onnx
+
           curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx -o models/sface.onnx
 
-      - name: Restore unfinished Reels
-        if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
-        uses: actions/cache/restore@v4
-        with:
-          path: .reel-work
-          key: selin-v65-${{ inputs.category || 'sports' }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            selin-v65-${{ inputs.category || 'sports' }}-
+      - name: Upgrade V6.5
+        run: python upgrade.py
+
+      - name: Validate Python
+        run: python -m py_compile selinbot.py
 
       - name: Run SelinBot V6.5
         env:
@@ -77,10 +83,3 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
         run: python selinbot.py
-
-      - name: Save unfinished Reels
-        if: always() && (inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0')
-        uses: actions/cache/save@v4
-        with:
-          path: .reel-work
-          key: selin-v65-${{ inputs.category || 'sports' }}-${{ github.run_id }}-${{ github.run_attempt }}
