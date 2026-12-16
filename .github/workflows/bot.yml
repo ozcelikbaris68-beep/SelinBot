@@ -1,12 +1,17 @@
-name: SelinBot V3
+name: SelinBot V4
 
 on:
   schedule:
     - cron: "0 5 * * *"
+    - cron: "0 15 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: selinbot
+  cancel-in-progress: false
 
 jobs:
   generate:
@@ -33,5 +38,5 @@ jobs:
           git config user.name "SelinBot"
           git config user.email "bot@selinbot.local"
           git add content/
-          git diff --cached --quiet || git commit -m "New AI photo"
+          git diff --cached --quiet || git commit -m "New Selin photo"
           git push
