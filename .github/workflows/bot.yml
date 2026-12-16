@@ -1,73 +1,54 @@
-
-name: SelinBot V6.3
-
+name: SelinBot V6.4
 on:
   schedule:
     - cron: "0 5 * * *"
     - cron: "0 15 * * *"
     - cron: "0 17 * * 0"
-
   workflow_dispatch:
     inputs:
       content_type:
-        description: "Icerik turu"
+        description: Icerik turu
         required: true
-        default: "photo"
+        default: photo
         type: choice
-        options:
-          - photo
-          - reels
-
+        options: [photo, reels]
       category:
-        description: "Kategori"
+        description: Kategori
         required: true
-        default: "sports"
+        default: sports
         type: choice
-        options:
-          - sports
-          - lifestyle
-
+        options: [sports, lifestyle]
 permissions:
   contents: write
-
 concurrency:
   group: selinbot
   cancel-in-progress: false
-
 jobs:
   selinbot:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-
     env:
       TZ: Europe/Istanbul
-      PYTHONUNBUFFERED: "1"
+      PYTHONUNBUFFERED: '1'
       CONTENT_TYPE: ${{ inputs.content_type }}
       CATEGORY: ${{ inputs.category }}
       BOT_SCHEDULE: ${{ github.event.schedule }}
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
-      - name: Upgrade to V6.3
-        run: python upgrade.py
-
-      - name: Install libraries
-        run: pip install requests pillow
-
-      - name: Install FFmpeg
+          python-version: '3.11'
+      - run: pip install requests pillow
+      - name: Install Face Lock and FFmpeg
         if: inputs.content_type == 'reels' || github.event.schedule == '0 17 * * 0'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-
-      - name: Run SelinBot V6.3
+          pip install opencv-python-headless numpy
+          mkdir -p models
+          curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o models/yunet.onnx
+          curl -fL --retry 3 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx -o models/sface.onnx
+      - name: Run SelinBot V6.4
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
