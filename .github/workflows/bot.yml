@@ -1,11 +1,22 @@
 
-name: SelinBot V5
+name: SelinBot V5.1
 
 on:
   schedule:
     - cron: "0 5 * * *"
     - cron: "0 15 * * *"
+
   workflow_dispatch:
+    inputs:
+      category:
+        description: "Selin icerik kategorisi"
+        required: true
+        default: "sports"
+        type: choice
+        options:
+          - sports
+          - lifestyle
+          - random
 
 permissions:
   contents: write
@@ -22,6 +33,7 @@ jobs:
     env:
       TZ: Europe/Istanbul
       BOT_SCHEDULE: ${{ github.event.schedule }}
+      SELECTED_CATEGORY: ${{ inputs.category }}
 
     steps:
       - name: Checkout
@@ -35,6 +47,31 @@ jobs:
       - name: Install libraries
         run: pip install requests pillow
 
+      - name: Select category
+        run: |
+          python - <<'PY'
+          import os
+          import random
+
+          category = os.getenv("SELECTED_CATEGORY", "")
+          schedule = os.getenv("BOT_SCHEDULE", "")
+
+          if category == "random":
+              category = random.choice(["sports", "lifestyle"])
+
+          if not category:
+              category = (
+                  "sports"
+                  if schedule.startswith("0 5 ")
+                  else "lifestyle"
+              )
+
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"FORCE_CATEGORY={category}\n")
+
+          print("Secilen kategori:", category)
+          PY
+
       - name: Generate Selin photo
         env:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
@@ -45,7 +82,7 @@ jobs:
           git config user.name "SelinBot"
           git config user.email "bot@selinbot.local"
           git add content/
-          git diff --cached --quiet || git commit -m "SelinBot V5 new photo"
+          git diff --cached --quiet || git commit -m "SelinBot V5.1 new photo"
           git push
 
       - name: Publish to Instagram
@@ -57,6 +94,8 @@ jobs:
       - name: Save publishing status
         if: always()
         run: |
+          git config user.name "SelinBot"
+          git config user.email "bot@selinbot.local"
           git add content/
           git diff --cached --quiet || git commit -m "Instagram publishing status"
           git push
